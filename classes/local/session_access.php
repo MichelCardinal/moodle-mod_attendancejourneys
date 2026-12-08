@@ -94,6 +94,7 @@ final class session_access {
         require_once($CFG->dirroot . '/mod/attendancejourneys/locallib.php');
         $journeys = attendancejourneys_visible_journeys($context, (int) $cm->instance);
         $sessions = $DB->get_records('attendancejourneys_sessions', ['attendancejourneysid' => $cm->instance], 'sessiondate, id');
+        $dateformat = get_string('strftimedatetimeshort', 'langconfig');
         $choices = [];
         foreach ($sessions as $session) {
             $journey = $journeys[$session->journeyid] ?? null;
@@ -103,12 +104,11 @@ final class session_access {
             ) {
                 continue;
             }
-            $parts = [$cm->name];
+            $parts = [$session->name, userdate($session->sessiondate, $dateformat)];
             if ($journey) {
                 $parts[] = $journey->name;
             }
-            $parts[] = $session->name;
-            $parts[] = userdate($session->sessiondate);
+            $parts[] = $cm->name;
             $label = format_string(implode(' · ', $parts), true, ['context' => $context]);
             $label = html_entity_decode(strip_tags($label), ENT_QUOTES | ENT_HTML5, 'UTF-8');
             $choices[] = ['cm' => (int) $cm->id, 'session' => (int) $session->id, 'label' => $label];
