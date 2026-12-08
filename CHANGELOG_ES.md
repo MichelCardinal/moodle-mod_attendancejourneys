@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## 1.3.0
+
+- Permitir que la restricción de acceso opcional evalúe la asistencia registrada oficialmente en una sesión concreta.
+
 ## 1.2.1
 
 Compilación 2026111202. Compatible con Moodle 4.5–5.3.

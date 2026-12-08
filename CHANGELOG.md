@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0
+
+- Allow the optional Attendance Journeys session restriction to evaluate officially recorded attendance for a selected session.
+
 ## 1.2.1
 
 Build 2026111202. Supports Moodle 4.5–5.3.

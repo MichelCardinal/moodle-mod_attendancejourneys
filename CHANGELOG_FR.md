@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 1.3.0
+
+- Permettre au complément facultatif de restriction d’accès d’évaluer la présence officiellement consignée à une séance donnée.
+
 ## 1.2.1
 
 Build 2026111202. Compatible avec Moodle 4.5 à 5.3.
