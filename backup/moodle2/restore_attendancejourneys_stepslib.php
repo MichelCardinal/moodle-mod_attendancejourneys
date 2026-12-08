@@ -114,7 +114,7 @@ class restore_attendancejourneys_activity_structure_step extends restore_activit
         $data = (object) $data;
         $oldid = $data->id;
         $data->attendancejourneysid = $this->get_new_parentid('attendancejourneys');
-        $data->sessiondate = $this->apply_date_offset($data->sessiondate);
+        $data->sessiondate = empty($data->schedulepending) ? $this->apply_date_offset($data->sessiondate) : 0;
         $data->groupid = $data->groupid ? $this->get_mappingid('group', $data->groupid, 0) : 0;
         $data->roomid = !empty($data->roomid) ?
             $this->get_mappingid('attendancejourneys_room', $data->roomid, 0) : 0;

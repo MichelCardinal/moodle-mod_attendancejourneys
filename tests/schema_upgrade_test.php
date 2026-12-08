@@ -134,7 +134,7 @@ final class schema_upgrade_test extends \advanced_testcase {
             'attendancejourneys_journeys.audiencemode', 'attendancejourneys_journeys.gradeitemnumber',
             'attendancejourneys_journeys.passinggrade', 'attendancejourneys_journeys.required',
             'attendancejourneys_journeys.rootjourneyid',
-            'attendancejourneys_sessions.cancelled',
+            'attendancejourneys_sessions.cancelled', 'attendancejourneys_sessions.schedulepending',
         ], $removed);
         $before = $this->snapshot($fields);
         $dbman = $DB->get_manager();
@@ -167,6 +167,7 @@ final class schema_upgrade_test extends \advanced_testcase {
             }
             foreach ($DB->get_records('attendancejourneys_sessions') as $session) {
                 $this->assertSame(0, (int) $session->cancelled);
+                $this->assertSame(0, (int) $session->schedulepending);
             }
             $this->assertSame(0, $DB->count_records('attendancejourneys_obligations'));
             $this->assertSame(0, $DB->count_records('attendancejourneys_attempts'));

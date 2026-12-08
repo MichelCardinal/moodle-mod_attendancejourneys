@@ -430,7 +430,7 @@ function attendancejourneys_delete_review_history(array $recordids): void {
 function attendancejourneys_update_calendar_event(stdClass $attendancejourneys, stdClass $session): void {
     global $CFG, $DB;
     require_once($CFG->dirroot . '/calendar/lib.php');
-    if (!empty($session->cancelled) || empty($attendancejourneys->calendarenabled)) {
+    if (!empty($session->cancelled) || !empty($session->schedulepending) || empty($attendancejourneys->calendarenabled)) {
         attendancejourneys_delete_calendar_event((int) $attendancejourneys->id, (int) $session->id);
         return;
     }
@@ -1626,8 +1626,8 @@ function attendancejourneys_clear_session_records(stdClass $session): array {
  * @param stdClass $updated Proposed record values.
  */
 function attendancejourneys_session_structure_changed(stdClass $existing, stdClass $updated): bool {
-    foreach (['sessiondate', 'duration', 'groupid', 'journeyid'] as $field) {
-        if ((int) $existing->{$field} !== (int) $updated->{$field}) {
+    foreach (['sessiondate', 'schedulepending', 'duration', 'groupid', 'journeyid'] as $field) {
+        if ((int) ($existing->{$field} ?? 0) !== (int) ($updated->{$field} ?? 0)) {
             return true;
         }
     }
@@ -1725,6 +1725,9 @@ function attendancejourneys_closure_blocker(stdClass $calculation): ?array {
     }
     if (!empty($calculation->pendingequivalences)) {
         return ['closurependingequivalences', null];
+    }
+    if (!empty($calculation->unscheduledsessions)) {
+        return ['closureunscheduledsessions', $calculation->unscheduledsessions];
     }
     if (empty($calculation->applicablesessions)) {
         return ['closureemptysessions', null];
@@ -1882,6 +1885,12 @@ function attendancejourneys_complete_journey(
     global $DB;
     if (empty($journey->active)) {
         return [];
+    }
+    $unscheduled = $DB->count_records('attendancejourneys_sessions', [
+        'attendancejourneysid' => $attendancejourneys->id, 'journeyid' => $journey->id, 'cancelled' => 0, 'schedulepending' => 1,
+    ]);
+    if ($unscheduled) {
+        throw new moodle_exception('closureunscheduledsessions', 'attendancejourneys', '', $unscheduled);
     }
     $participants = attendancejourneys_get_journey_participants($context, $journey);
     $audienceids = array_keys($participants);
@@ -2306,7 +2315,7 @@ function attendancejourneys_user_can_self_record_session(
     int $userid
 ): bool {
     global $DB;
-    if (!empty($session->cancelled) || (int) $session->sessiondate > time()) {
+    if (!empty($session->cancelled) || !empty($session->schedulepending) || (int) $session->sessiondate > time()) {
         return false;
     }
     if (!attendancejourneys_session_applies_to_user($session, $userid)) {
@@ -2500,6 +2509,9 @@ function attendancejourneys_filter_session_catalog(
     return array_filter($sessions, static function ($session) use ($query, $period, $now) {
         if ($query !== '' && core_text::strpos(core_text::strtolower($session->name), $query) === false) {
             return false;
+        }
+        if (!empty($session->schedulepending)) {
+            return $period === 'all';
         }
         $endtime = (int) $session->sessiondate + ((int) $session->duration * MINSECS);
         if ($period === 'upcoming') {

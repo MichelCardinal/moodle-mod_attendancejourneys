@@ -386,7 +386,10 @@ if ($action === 'addequivalence') {
     $targets = [];
     $sources = [];
     foreach ($allsessions as $session) {
-        if (!empty($session->cancelled) || !attendancejourneys_session_is_visible($cm, $context, $session)) {
+        if (
+            !empty($session->cancelled) || !empty($session->schedulepending) ||
+                !attendancejourneys_session_is_visible($cm, $context, $session)
+        ) {
             continue;
         }
         $label = format_string($session->name) . ' — ' . userdate(
@@ -603,6 +606,7 @@ if (in_array($action, ['approveequivalence', 'rejectequivalence', 'revokeequival
         if (
             $action === 'approveequivalence' &&
                 (!empty($targetsession->cancelled) || !empty($sourcesession->cancelled) ||
+                    !empty($targetsession->schedulepending) || !empty($sourcesession->schedulepending) ||
                     !isset($requiredcreditsessions[$targetsession->id], $evidencecreditsessions[$sourcesession->id]))
         ) {
             throw new moodle_exception('equivalencevalidationfailed', 'attendancejourneys');
@@ -1321,10 +1325,11 @@ $pagesessions = array_slice(array_values($detailsessions), $page * $perpage, $pe
 foreach ($pagesessions as $session) {
     $record = $records[$session->id] ?? null;
     $endtime = $session->sessiondate + ((int) $session->duration * MINSECS);
-    $period = attendancejourneys_get_string('sessionperiod', 'attendancejourneys', (object) [
-        'start' => userdate($session->sessiondate, get_string('strftimedatetimeshort', 'langconfig')),
-        'end' => userdate($endtime, get_string('strftimedatetimeshort', 'langconfig')),
-    ]);
+    $period = !empty($session->schedulepending) ? get_string('sessiondatepending', 'attendancejourneys') :
+        attendancejourneys_get_string('sessionperiod', 'attendancejourneys', (object) [
+            'start' => userdate($session->sessiondate, get_string('strftimedatetimeshort', 'langconfig')),
+            'end' => userdate($endtime, get_string('strftimedatetimeshort', 'langconfig')),
+        ]);
     if (!$record) {
         $status = html_writer::span(
             attendancejourneys_get_string(

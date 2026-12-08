@@ -68,6 +68,10 @@ final class obligation_policy {
             return [];
         }
         return array_filter($sessions, static function ($session) use ($policy): bool {
+            // A date is needed before we can decide which side of the participant's period it belongs to.
+            if (!empty($session->schedulepending)) {
+                return true;
+            }
             $start = (int) $session->sessiondate;
             $end = $start + max(0, (int) $session->duration) * MINSECS;
             return (empty($policy->starttime) || $end > (int) $policy->starttime) &&

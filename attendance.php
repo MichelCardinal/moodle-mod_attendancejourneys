@@ -62,7 +62,7 @@ $PAGE->set_context($context);
 
 $sessions = $DB->get_records(
     'attendancejourneys_sessions',
-    ['attendancejourneysid' => $attendancejourneys->id],
+    ['attendancejourneysid' => $attendancejourneys->id, 'schedulepending' => 0],
     'sessiondate DESC'
 );
 $journeys = $DB->get_records('attendancejourneys_journeys', ['attendancejourneysid' => $attendancejourneys->id], 'name ASC');

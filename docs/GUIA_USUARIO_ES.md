@@ -52,6 +52,13 @@ En Itinerarios, edite el itinerario independiente y active su propio umbral de a
 
 ## 3. Sesiones
 
+En una plantilla de curso, crea una sesión con nombre y selecciona **Fecha por determinar**. El complemento de restricciones por sesión ya puede usarla. Después de restaurar el curso, selecciona **Programar la sesión** para indicar sus fechas. La restricción conserva su referencia. Las sesiones obligatorias deben programarse antes del cierre.
+
+Para preparar varias sesiones, crea una serie con un nombre base y selecciona **Fecha por determinar**.
+Usa **Crear inmediatamente** para crear la serie numerada o elige **Revisar y personalizar** para editar
+cada sesión antes de guardarla. En la vista previa, desmarca **Fecha por determinar** en las sesiones que
+ya puedas programar.
+
 En el modo nuevo, cada sesión pertenece a un itinerario y sigue su audiencia de participantes. Las actividades históricas también pueden utilizar sesiones independientes comunes o de grupo. La duración se calcula automáticamente a partir de las fechas y horas de inicio y finalización.
 
 Las modalidades de entrega son presencial, online, híbrida o no especificada. Es posible que se proporcione un aula y un enlace de reunión en línea cuando sea necesario.

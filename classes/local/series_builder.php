@@ -35,6 +35,7 @@ final class series_builder {
      * @param string $namemode same or numbered.
      * @param \DateTimeZone $timezone User timezone.
      * @param array $details Shared modality, location, meeting URL and description.
+     * @param bool $schedulepending Whether to generate numbered sessions with no dates.
      * @return array Preview occurrences.
      */
     public static function generate(
@@ -45,32 +46,59 @@ final class series_builder {
         int $intervaldays,
         string $namemode,
         \DateTimeZone $timezone,
-        array $details = []
+        array $details = [],
+        bool $schedulepending = false
     ): array {
         if (
-            $count < 1 || $count > 50 || $durationseconds < 60 || $intervaldays < 1 ||
-                !in_array($namemode, ['same', 'numbered'], true)
+            $count < 1 || $count > 50 ||
+                (!$schedulepending && ($durationseconds < MINSECS || $intervaldays < 1 ||
+                    !in_array($namemode, ['same', 'numbered'], true)))
         ) {
             throw new \invalid_parameter_exception('Invalid session-series parameters.');
         }
-        $seriesstart = new \DateTime('@' . $start);
-        $seriesstart->setTimezone($timezone);
+        $seriesstart = $schedulepending ? null : (new \DateTimeImmutable('@' . $start))->setTimezone($timezone);
+        $numbered = $schedulepending || $namemode === 'numbered';
         $occurrences = [];
         for ($index = 0; $index < $count; $index++) {
-            $occurrence = clone $seriesstart;
-            if ($index > 0) {
-                $occurrence->modify('+' . ($index * $intervaldays) . ' days');
-            }
-            $occurrencestart = $occurrence->getTimestamp();
+            $occurrencestart = $seriesstart ? $seriesstart->modify('+' . ($index * $intervaldays) . ' days')->getTimestamp() : 0;
             $occurrences[] = [
-                'name' => $namemode === 'numbered' ? $name . ' ' . ($index + 1) : $name,
+                'name' => $numbered ? $name . ' ' . ($index + 1) : $name,
                 'sessiondate' => $occurrencestart,
-                'enddate' => $occurrencestart + $durationseconds,
+                'enddate' => $schedulepending ? 0 : $occurrencestart + $durationseconds,
+                'schedulepending' => (int) $schedulepending,
                 'included' => 1,
                 'modality' => $details['modality'] ?? 'unspecified',
                 'location' => $details['location'] ?? '',
                 'meetingurl' => $details['meetingurl'] ?? '',
                 'description' => $details['description'] ?? '',
+            ];
+        }
+        return $occurrences;
+    }
+
+    /**
+     * Reads edited series rows, clearing dates for sessions marked as pending.
+     *
+     * @param array $data Moodle review form data.
+     * @return array Preview occurrences keyed in form order.
+     */
+    public static function review_occurrences(array $data): array {
+        $occurrences = [];
+        $count = min(50, (int) ($data['occurrencecount'] ?? 0));
+        for ($index = 0; $index < $count; $index++) {
+            $pending = !empty($data['schedulepending'][$index]);
+            $occurrences[] = [
+                'name' => trim($data['sessionname'][$index] ?? ''),
+                'schedulepending' => (int) $pending,
+                'sessiondate' => $pending ? 0 : (int) ($data['sessionstart'][$index] ?? 0),
+                'enddate' => $pending ? 0 : (int) ($data['sessionend'][$index] ?? 0),
+                'included' => (int) !empty($data['included'][$index]),
+                'selected' => (int) !empty($data['selected'][$index]),
+                'modality' => $data['sessionmodality'][$index] ?? 'unspecified',
+                'roomid' => (int) ($data['sessionroomid'][$index] ?? 0),
+                'location' => trim($data['sessionlocation'][$index] ?? ''),
+                'meetingurl' => trim($data['sessionmeetingurl'][$index] ?? ''),
+                'description' => trim($data['sessiondescription'][$index] ?? ''),
             ];
         }
         return $occurrences;
@@ -126,6 +154,9 @@ final class series_builder {
                 $occurrence['enddate'] = $shifted->getTimestamp() + $duration;
             } else {
                 $occurrence[$operation] = trim($value);
+                if ($operation === 'location') {
+                    $occurrence['roomid'] = 0;
+                }
             }
         }
         unset($occurrence);
@@ -160,13 +191,13 @@ final class series_builder {
     public static function describe_overlaps(array $occurrences, array $existing = []): array {
         $details = [];
         foreach ($occurrences as $firstindex => $first) {
-            if (empty($first['included'])) {
+            if (empty($first['included']) || !empty($first['schedulepending'])) {
                 continue;
             }
             $firststart = (int) $first['sessiondate'];
             $firstend = (int) $first['enddate'];
             foreach ($occurrences as $secondindex => $second) {
-                if ($secondindex <= $firstindex || empty($second['included'])) {
+                if ($secondindex <= $firstindex || empty($second['included']) || !empty($second['schedulepending'])) {
                     continue;
                 }
                 if ($firststart < (int) $second['enddate'] && $firstend > (int) $second['sessiondate']) {
@@ -183,6 +214,9 @@ final class series_builder {
                 }
             }
             foreach ($existing as $session) {
+                if (!empty($session->schedulepending)) {
+                    continue;
+                }
                 $existingstart = (int) $session->sessiondate;
                 $existingend = $existingstart + ((int) $session->duration * MINSECS);
                 if ($firststart < $existingend && $firstend > $existingstart) {
@@ -214,7 +248,8 @@ final class series_builder {
         }
         unset($occurrence);
         usort($occurrences, static function (array $first, array $second): int {
-            return ((int) $first['sessiondate'] <=> (int) $second['sessiondate']) ?:
+            return (empty($second['schedulepending']) <=> empty($first['schedulepending'])) ?:
+                ((int) $first['sessiondate'] <=> (int) $second['sessiondate']) ?:
                 ((int) $first['_originalorder'] <=> (int) $second['_originalorder']);
         });
         foreach ($occurrences as &$occurrence) {
@@ -234,6 +269,7 @@ final class series_builder {
         $summary = [
             'included' => 0,
             'excluded' => 0,
+            'pending' => 0,
             'totalminutes' => 0,
             'firststart' => null,
             'lastend' => null,
@@ -244,12 +280,16 @@ final class series_builder {
                 $summary['excluded']++;
                 continue;
             }
-            $start = (int) $occurrence['sessiondate'];
-            $end = (int) $occurrence['enddate'];
             $summary['included']++;
-            $summary['totalminutes'] += max(0, (int) ceil(($end - $start) / MINSECS));
-            $summary['firststart'] = $summary['firststart'] === null ? $start : min($summary['firststart'], $start);
-            $summary['lastend'] = $summary['lastend'] === null ? $end : max($summary['lastend'], $end);
+            if (!empty($occurrence['schedulepending'])) {
+                $summary['pending']++;
+            } else {
+                $start = (int) $occurrence['sessiondate'];
+                $end = (int) $occurrence['enddate'];
+                $summary['totalminutes'] += max(0, (int) ceil(($end - $start) / MINSECS));
+                $summary['firststart'] = $summary['firststart'] === null ? $start : min($summary['firststart'], $start);
+                $summary['lastend'] = $summary['lastend'] === null ? $end : max($summary['lastend'], $end);
+            }
             $modality = $occurrence['modality'] ?? 'unspecified';
             $summary['modalities'][$modality] = ($summary['modalities'][$modality] ?? 0) + 1;
         }

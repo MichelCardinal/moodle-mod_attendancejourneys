@@ -203,6 +203,40 @@ final class form_validation_test extends \advanced_testcase {
         }
     }
 
+    public function test_new_sessions_can_defer_their_dated_schedule(): void {
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $activity = $generator->create_module('attendancejourneys', ['course' => $course->id]);
+        $cm = get_coursemodule_from_instance('attendancejourneys', $activity->id, $course->id, false, MUST_EXIST);
+        $form = new \mod_attendancejourneys\form\session(null, [
+            'cm' => $cm, 'attendancejourneys' => $activity, 'allowpending' => true, 'journeys' => [],
+        ]);
+        $data = ['name' => 'First workshop', 'schedulepending' => 1, 'groupid' => 0, 'modality' => 'unspecified'];
+        $this->assertSame([], $form->validation($data, []));
+        $data['schedulepending'] = 0;
+        $this->assertArrayHasKey('enddate', $form->validation($data, []));
+        $data['sessiondate'] = time();
+        $data['enddate'] = $data['sessiondate'] + HOURSECS;
+        $this->assertSame([], $form->validation($data, []));
+    }
+
+    public function test_unscheduled_series_validates_the_count_and_numbered_name_without_dates(): void {
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $activity = $generator->create_module('attendancejourneys', ['course' => $course->id]);
+        $cm = get_coursemodule_from_instance('attendancejourneys', $activity->id, $course->id, false, MUST_EXIST);
+        $form = new \mod_attendancejourneys\form\session(null, [
+            'cm' => $cm, 'attendancejourneys' => $activity, 'allowpending' => true, 'series' => true, 'journeys' => [],
+        ]);
+        $data = ['name' => 'Atelier', 'schedulepending' => 1, 'repeatcount' => 5, 'modality' => 'unspecified'];
+        $this->assertSame([], $form->validation($data, []));
+        $data['repeatcount'] = 51;
+        $this->assertArrayHasKey('repeatcount', $form->validation($data, []));
+        $data['repeatcount'] = 50;
+        $data['name'] = str_repeat('é', 253);
+        $this->assertArrayHasKey('name', $form->validation($data, []));
+    }
+
     public function test_session_form_accepts_valid_bilingual_and_online_values(): void {
         $generator = $this->getDataGenerator();
         $course = $generator->create_course();
@@ -270,6 +304,26 @@ final class form_validation_test extends \advanced_testcase {
             'sessionmeetingurl' => ['', 'https://classe.exemple.ca/examen', ''],
         ], []);
         $this->assertSame([], $errors);
+    }
+
+    public function test_series_review_accepts_a_mix_of_dated_and_pending_sessions(): void {
+        $form = new \mod_attendancejourneys\form\series_review(null, ['count' => 3, 'schedulepending' => true]);
+        $start = strtotime('2026-09-01 09:00:00');
+        $data = [
+            'occurrencecount' => 3, 'included' => [1, 1, 1],
+            'sessionname' => ['Atelier 1', 'Atelier 2', 'Atelier 3'],
+            'schedulepending' => [1, 0, 1],
+            'sessionstart' => [1 => $start], 'sessionend' => [1 => $start + HOURSECS],
+            'sessionmodality' => ['inperson', 'online', 'hybrid'],
+            'sessionlocation' => ['Salle A'],
+            'sessionmeetingurl' => ['', 'https://example.com', ''],
+        ];
+        $this->assertSame([], $form->validation($data, []));
+        $this->assertArrayHasKey('bulkoperation', $form->validation($data + [
+            'applybulk' => 1, 'bulkoperation' => 'duration', 'bulkvalue' => '90', 'selected' => [1, 0, 0],
+        ], []));
+        $data['sessionname'][2] = 'Atelier 1';
+        $this->assertArrayHasKey('sessionname[2]', $form->validation($data, []));
     }
 
     public function test_series_review_requires_one_valid_included_session(): void {

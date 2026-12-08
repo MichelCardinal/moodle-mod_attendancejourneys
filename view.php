@@ -121,7 +121,7 @@ $now = time();
 $todaystart = usergetmidnight($now);
 $tomorrowstart = $todaystart + DAYSECS;
 foreach ($sessions as $session) {
-    if (!empty($session->cancelled)) {
+    if (!empty($session->cancelled) || !empty($session->schedulepending)) {
         continue;
     }
     $progress = attendancejourneys_session_progress($context, $session);
@@ -728,11 +728,10 @@ if ($hasstaffaccess) {
                     ]);
                     $remarks = trim((string) $record->remarks) !== '' ? s($record->remarks) : '—';
                 }
+                $date = !empty($session->schedulepending) ? get_string('sessiondatepending', 'attendancejourneys') :
+                    userdate($session->sessiondate, get_string('strftimedatetimeshort', 'langconfig'));
                 $sessionname = html_writer::tag('strong', format_string($session->name)) .
-                    html_writer::span(
-                        userdate($session->sessiondate, get_string('strftimedatetimeshort', 'langconfig')),
-                        'd-block text-muted small'
-                    );
+                    html_writer::span($date, 'd-block text-muted small');
                 if (
                     $attendancejourneys->studentselfrecord &&
                         has_capability('mod/attendancejourneys:selfrecord', $context) &&

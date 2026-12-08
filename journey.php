@@ -491,15 +491,17 @@ if (!$sessions) {
     foreach ($sessions as $session) {
         $progress = attendancejourneys_session_progress($context, $session);
         $takeurl = new moodle_url('/mod/attendancejourneys/take.php', ['id' => $cm->id, 'sessionid' => $session->id]);
-        $sessiontable->data[] = [userdate(
-            $session->sessiondate,
-            get_string('strftimedatetimeshort', 'langconfig')
-        ), html_writer::link(
-            $takeurl,
-            format_string($session->name)
-        ), attendancejourneys_get_string('minutesvalue', 'attendancejourneys', $session->duration),
+        $pending = !empty($session->schedulepending);
+        $date = $pending ? get_string('sessiondatepending', 'attendancejourneys') :
+            userdate($session->sessiondate, get_string('strftimedatetimeshort', 'langconfig'));
+        $name = format_string($session->name);
+        $sessiontable->data[] = [
+            $date,
+            $pending ? $name : html_writer::link($takeurl, $name),
+            $pending ? '—' : attendancejourneys_get_string('minutesvalue', 'attendancejourneys', $session->duration),
             attendancejourneys_session_delivery_details($session),
-            attendancejourneys_get_string('recordedparticipants', 'attendancejourneys', (object) $progress)];
+            $pending ? '—' : attendancejourneys_get_string('recordedparticipants', 'attendancejourneys', (object) $progress),
+        ];
     }
     echo attendancejourneys_responsive_table($sessiontable, attendancejourneys_get_string('journeysessions', 'attendancejourneys'));
 }

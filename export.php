@@ -54,7 +54,10 @@ if ($scope === 'journey' || $scope === 'journeydetail') {
     require_capability('mod/attendancejourneys:managejourneys', $context);
 }
 
-$sessions = $DB->get_records('attendancejourneys_sessions', ['attendancejourneysid' => $attendancejourneys->id], 'sessiondate ASC');
+$sessions = $DB->get_records('attendancejourneys_sessions', [
+    'attendancejourneysid' => $attendancejourneys->id,
+    'schedulepending' => 0,
+], 'sessiondate ASC');
 $collectivejourney = null;
 if ($scope === 'collective' && !empty($attendancejourneys->journeygrading)) {
     $availablejourneys = attendancejourneys_visible_journeys($context, (int) $attendancejourneys->id);

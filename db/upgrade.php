@@ -1593,5 +1593,39 @@ function xmldb_attendancejourneys_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026111202, 'attendancejourneys');
     }
 
+    if ($oldversion < 2026120803) {
+        // The session availability integration reads the existing attendance records.
+        upgrade_mod_savepoint(true, 2026120803, 'attendancejourneys');
+    }
+
+    if ($oldversion < 2026120804) {
+        $table = new xmldb_table('attendancejourneys_sessions');
+        $field = new xmldb_field('schedulepending', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0', 'sessiondate');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        upgrade_mod_savepoint(true, 2026120804, 'attendancejourneys');
+    }
+
+    if ($oldversion < 2026120805) {
+        // Numbered series reuse the existing scheduling state.
+        upgrade_mod_savepoint(true, 2026120805, 'attendancejourneys');
+    }
+
+    if ($oldversion < 2026120806) {
+        // Per-session dates and delivery details use the existing fields.
+        upgrade_mod_savepoint(true, 2026120806, 'attendancejourneys');
+    }
+
+    if ($oldversion < 2026120807) {
+        // Record the stable release build.
+        upgrade_mod_savepoint(true, 2026120807, 'attendancejourneys');
+    }
+
+    if ($oldversion < 2026120808) {
+        // Record the language-string ordering correction.
+        upgrade_mod_savepoint(true, 2026120808, 'attendancejourneys');
+    }
+
     return true;
 }

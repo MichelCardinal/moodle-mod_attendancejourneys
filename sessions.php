@@ -33,6 +33,7 @@ $sort = optional_param('sort', 'date', PARAM_ALPHA);
 $direction = optional_param('direction', 'asc', PARAM_ALPHA);
 $groupfilter = optional_param('groupfilter', -1, PARAM_INT);
 $query = trim(optional_param('q', '', PARAM_TEXT));
+$plan = optional_param('plan', 0, PARAM_BOOL);
 $period = optional_param('period', 'all', PARAM_ALPHA);
 $bulkaction = optional_param('bulkaction', '', PARAM_ALPHA);
 $selectedsessions = optional_param_array('selectedsessions', [], PARAM_INT);
@@ -123,15 +124,27 @@ if ($action === 'seriesreview') {
 
     $reviewurl = new moodle_url($baseurl, ['action' => 'seriesreview', 'draft' => $drafttoken]);
     $draftcommon = (object) $draft['common'];
+    $schedulepending = !empty($draftcommon->schedulepending);
     attendancejourneys_require_session_destination_access($cm, $context, $draftcommon);
     $existingsessions = $DB->get_records('attendancejourneys_sessions', [
         'attendancejourneysid' => $attendancejourneys->id,
         'journeyid' => (int) $draftcommon->journeyid,
         'groupid' => (int) $draftcommon->groupid,
     ]);
+    $reviewrooms = $DB->get_records_select(
+        'attendancejourneys_rooms',
+        'attendancejourneysid = :activityid AND (active = 1 OR id = :selectedroom)',
+        ['activityid' => $attendancejourneys->id, 'selectedroom' => (int) ($draftcommon->roomid ?? 0)],
+        'name ASC'
+    );
     $reviewform = new \mod_attendancejourneys\form\series_review(
         $reviewurl,
-        ['count' => count($draft['occurrences']), 'existing' => $existingsessions]
+        [
+            'count' => count($draft['occurrences']),
+            'existing' => $existingsessions,
+            'schedulepending' => $schedulepending,
+            'rooms' => $reviewrooms,
+        ]
     );
     if ($reviewform->is_cancelled()) {
         unset($SESSION->attendancejourneys_series_drafts[$drafttoken]);
@@ -144,20 +157,26 @@ if ($action === 'seriesreview') {
         'included' => [],
         'selected' => [],
         'sessionname' => [],
+        'schedulepending' => [],
         'sessionstart' => [],
         'sessionend' => [],
         'sessionmodality' => [],
+        'sessionroomid' => [],
         'sessionlocation' => [],
         'sessionmeetingurl' => [],
         'sessiondescription' => [],
     ];
+    $defaultstart = (int) ceil(max(time(), (int) $course->startdate) / HOURSECS) * HOURSECS;
     foreach ($draft['occurrences'] as $index => $occurrence) {
         $defaults->included[$index] = !isset($occurrence['included']) || !empty($occurrence['included']);
         $defaults->selected[$index] = empty($occurrence['selected']) ? 0 : 1;
         $defaults->sessionname[$index] = $occurrence['name'];
-        $defaults->sessionstart[$index] = $occurrence['sessiondate'];
-        $defaults->sessionend[$index] = $occurrence['enddate'];
+        $pending = (int) ($occurrence['schedulepending'] ?? $schedulepending);
+        $defaults->schedulepending[$index] = $pending;
+        $defaults->sessionstart[$index] = $pending ? $defaultstart : $occurrence['sessiondate'];
+        $defaults->sessionend[$index] = $pending ? $defaultstart + HOURSECS : $occurrence['enddate'];
         $defaults->sessionmodality[$index] = $occurrence['modality'] ?? $draft['common']['modality'];
+        $defaults->sessionroomid[$index] = $occurrence['roomid'] ?? ($draftcommon->roomid ?? 0);
         $defaults->sessionlocation[$index] = $occurrence['location'] ?? $draft['common']['location'];
         $defaults->sessionmeetingurl[$index] = $occurrence['meetingurl'] ?? $draft['common']['meetingurl'];
         $defaults->sessiondescription[$index] = $occurrence['description'] ?? $draft['common']['description'];
@@ -165,25 +184,12 @@ if ($action === 'seriesreview') {
     $reviewform->set_data($defaults);
 
     if ($reviewdata = $reviewform->get_data()) {
+        $occurrences = \mod_attendancejourneys\local\series_builder::review_occurrences((array) $reviewdata);
         if (
             !empty($reviewdata->applybulk) || !empty($reviewdata->selectallbulk) ||
                 !empty($reviewdata->clearbulkselection) || !empty($reviewdata->sortbydate)
         ) {
-            $updated = [];
-            $submittedcount = min(50, (int) ($reviewdata->occurrencecount ?? 0));
-            for ($index = 0; $index < $submittedcount; $index++) {
-                $updated[] = [
-                    'name' => trim($reviewdata->sessionname[$index]),
-                    'sessiondate' => (int) $reviewdata->sessionstart[$index],
-                    'enddate' => (int) $reviewdata->sessionend[$index],
-                    'included' => empty($reviewdata->included[$index]) ? 0 : 1,
-                    'modality' => $reviewdata->sessionmodality[$index],
-                    'location' => trim($reviewdata->sessionlocation[$index] ?? ''),
-                    'meetingurl' => trim($reviewdata->sessionmeetingurl[$index] ?? ''),
-                    'description' => trim($reviewdata->sessiondescription[$index] ?? ''),
-                    'selected' => empty($reviewdata->selected[$index]) ? 0 : 1,
-                ];
-            }
+            $updated = $occurrences;
             if (!empty($reviewdata->selectallbulk)) {
                 foreach ($updated as &$occurrence) {
                     $occurrence['selected'] = empty($occurrence['included']) ? 0 : 1;
@@ -235,21 +241,27 @@ if ($action === 'seriesreview') {
         }
 
         $records = [];
-        $submittedcount = min(50, (int) ($reviewdata->occurrencecount ?? 0));
-        for ($index = 0; $index < $submittedcount; $index++) {
-            if (empty($reviewdata->included[$index])) {
+        foreach ($occurrences as $occurrence) {
+            if (!$occurrence['included']) {
                 continue;
             }
-            $start = (int) $reviewdata->sessionstart[$index];
-            $end = (int) $reviewdata->sessionend[$index];
             $occurrencerecord = clone $common;
-            $occurrencerecord->name = trim($reviewdata->sessionname[$index]);
-            $occurrencerecord->sessiondate = $start;
-            $occurrencerecord->duration = (int) ceil(($end - $start) / MINSECS);
-            $occurrencerecord->modality = $reviewdata->sessionmodality[$index];
-            $occurrencerecord->location = trim($reviewdata->sessionlocation[$index] ?? '');
-            $occurrencerecord->meetingurl = trim($reviewdata->sessionmeetingurl[$index] ?? '');
-            $occurrencerecord->description = trim($reviewdata->sessiondescription[$index] ?? '');
+            $occurrencerecord->name = $occurrence['name'];
+            $occurrencerecord->schedulepending = $occurrence['schedulepending'];
+            $occurrencerecord->sessiondate = $occurrence['sessiondate'];
+            $occurrencerecord->duration = (int) ceil(($occurrence['enddate'] - $occurrence['sessiondate']) / MINSECS);
+            $occurrencerecord->modality = $occurrence['modality'];
+            $occurrencerecord->roomid = $occurrence['roomid'];
+            $occurrencerecord->location = $occurrence['location'];
+            if ($occurrencerecord->roomid) {
+                $room = $reviewrooms[$occurrencerecord->roomid];
+                $occurrencerecord->location = trim($room->name);
+                if (!empty($room->location)) {
+                    $occurrencerecord->location .= ' — ' . trim($room->location);
+                }
+            }
+            $occurrencerecord->meetingurl = $occurrence['meetingurl'];
+            $occurrencerecord->description = $occurrence['description'];
             $occurrencerecord->timecreated = time();
             $occurrencerecord->timemodified = time();
             $records[] = $occurrencerecord;
@@ -291,20 +303,13 @@ if ($action === 'seriesreview') {
 
     // Build the conflict report from the submitted preview, including invalid submissions, or from the draft.
     $reportdata = $reviewform->get_submitted_data();
-    $reportoccurrences = [];
-    if ($reportdata && !empty($reportdata->occurrencecount)) {
-        $reportcount = min(50, (int) $reportdata->occurrencecount);
-        for ($index = 0; $index < $reportcount; $index++) {
-            $reportoccurrences[] = [
-                'name' => trim($reportdata->sessionname[$index] ?? ''),
-                'sessiondate' => (int) ($reportdata->sessionstart[$index] ?? 0),
-                'enddate' => (int) ($reportdata->sessionend[$index] ?? 0),
-                'included' => empty($reportdata->included[$index]) ? 0 : 1,
-                'modality' => $reportdata->sessionmodality[$index] ?? 'unspecified',
-            ];
+    $reportoccurrences = !empty($reportdata->occurrencecount) ?
+        \mod_attendancejourneys\local\series_builder::review_occurrences((array) $reportdata) : $draft['occurrences'];
+    if ($schedulepending && empty($reportdata->occurrencecount)) {
+        foreach ($reportoccurrences as &$occurrence) {
+            $occurrence['schedulepending'] ??= 1;
         }
-    } else {
-        $reportoccurrences = $draft['occurrences'];
+        unset($occurrence);
     }
     $overlapdetails = \mod_attendancejourneys\local\series_builder::describe_overlaps(
         $reportoccurrences,
@@ -350,6 +355,13 @@ if ($action === 'seriesreview') {
     ) . html_writer::span(
         attendancejourneys_get_string('seriessummaryexcluded', 'attendancejourneys')
     ), 'attendancejourneys-stat');
+    if ($seriessummary['pending']) {
+        $summarycards[] = html_writer::div(html_writer::tag(
+            'strong',
+            $seriessummary['pending'],
+            ['class' => 'attendancejourneys-stat-value']
+        ) . html_writer::span(get_string('sessiondatepending', 'attendancejourneys')), 'attendancejourneys-stat');
+    }
     $summarycards[] = html_writer::div(html_writer::tag(
         'strong',
         format_time($seriessummary['totalminutes'] * MINSECS),
@@ -1037,6 +1049,14 @@ if ($bulkaction === 'shiftschedule') {
             \core\output\notification::NOTIFY_WARNING
         );
     }
+    if (array_filter($selected, static fn($session) => !empty($session->schedulepending))) {
+        redirect(
+            $filteredurl,
+            get_string('bulkunscheduledsessions', 'attendancejourneys'),
+            null,
+            \core\output\notification::NOTIFY_WARNING
+        );
+    }
     $eligible = [];
     $protected = [];
     foreach ($selected as $selectedsession) {
@@ -1310,6 +1330,14 @@ if ($bulkaction === 'duplicateschedule') {
             attendancejourneys_get_string('bulkaudienceinvalid', 'attendancejourneys'),
             null,
             \core\output\notification::NOTIFY_ERROR
+        );
+    }
+    if (array_filter($selected, static fn($session) => !empty($session->schedulepending))) {
+        redirect(
+            $filteredurl,
+            get_string('bulkunscheduledsessions', 'attendancejourneys'),
+            null,
+            \core\output\notification::NOTIFY_WARNING
         );
     }
     $eligible = [];
@@ -1624,7 +1652,8 @@ if ($bulkaction === 'deleteempty') {
         foreach ($selected as $selectedsession) {
             $preview->data[] = [
                 format_string($selectedsession->name),
-                userdate($selectedsession->sessiondate, get_string('strftimedatetime', 'langconfig')),
+                !empty($selectedsession->schedulepending) ? get_string('sessiondatepending', 'attendancejourneys') :
+                    userdate($selectedsession->sessiondate, get_string('strftimedatetime', 'langconfig')),
                 isset($deletable[$selectedsession->id]) ? attendancejourneys_get_string(
                     'bulkdeletesessioneligible',
                     'attendancejourneys'
@@ -1944,8 +1973,11 @@ if ($action === 'add' || $action === 'series' || (($action === 'edit' || $action
             unset($journeys[$candidateid]);
         }
     }
+    // A scheduled session keeps its dates when edited. A copy may be used as a new placeholder.
+    $allowpending = $action !== 'edit' || !empty($loadedsession->schedulepending);
+    $plan = $action === 'edit' && !empty($loadedsession->schedulepending) && $plan;
     $customdata = ['cm' => $cm, 'attendancejourneys' => $attendancejourneys, 'series' => $action === 'series',
-        'journeys' => $journeys, 'rooms' => $rooms];
+        'journeys' => $journeys, 'rooms' => $rooms, 'allowpending' => $allowpending];
     $formurlparams = ['id' => $cm->id, 'action' => $action];
     if ($groupfilter >= 0) {
         $formurlparams['groupfilter'] = $groupfilter;
@@ -1955,6 +1987,9 @@ if ($action === 'add' || $action === 'series' || (($action === 'edit' || $action
     }
     if ($journeyid) {
         $formurlparams['journeyid'] = $journeyid;
+    }
+    if ($plan) {
+        $formurlparams['plan'] = 1;
     }
     $formurl = new moodle_url('/mod/attendancejourneys/sessions.php', $formurlparams);
     $form = new \mod_attendancejourneys\form\session($formurl, $customdata);
@@ -1967,6 +2002,11 @@ if ($action === 'add' || $action === 'series' || (($action === 'edit' || $action
         $session = clone $loadedsession;
         $session->id = $cm->id;
         $session->sessionid = $action === 'edit' ? $sessionid : 0;
+        if (!empty($session->schedulepending)) {
+            $session->sessiondate = time();
+            $session->duration = 60;
+            $session->schedulepending = $plan ? 0 : 1;
+        }
         $session->enddate = $session->sessiondate + ($session->duration * MINSECS);
         $form->set_data($session);
     } else {
@@ -1997,13 +2037,15 @@ if ($action === 'add' || $action === 'series' || (($action === 'edit' || $action
             }
             $journey = $DB->get_record('attendancejourneys_journeys', $journeyconditions, '*', MUST_EXIST);
         }
-        $durationseconds = $data->enddate - $data->sessiondate;
+        $pending = $allowpending && !empty($data->schedulepending);
+        $durationseconds = $pending ? 0 : $data->enddate - $data->sessiondate;
         $durationminutes = (int) ceil($durationseconds / MINSECS);
         $record = (object) [
             'attendancejourneysid' => $attendancejourneys->id,
             'journeyid' => $journeyid,
             'name' => trim($data->name),
-            'sessiondate' => $data->sessiondate,
+            'sessiondate' => $pending ? 0 : $data->sessiondate,
+            'schedulepending' => (int) $pending,
             'duration' => $durationminutes,
             'groupid' => $journey ? (int) $journey->groupid : (int) $data->groupid,
             'roomid' => (int) ($data->roomid ?? 0),
@@ -2030,10 +2072,10 @@ if ($action === 'add' || $action === 'series' || (($action === 'edit' || $action
 
         if ($action === 'series') {
             $count = (int) $data->repeatcount;
-            $intervaldays = (int) $data->repeatinterval;
+            $intervaldays = (int) ($data->repeatinterval ?? 0);
             $occurrences = \mod_attendancejourneys\local\series_builder::generate(
                 $record->name,
-                (int) $data->sessiondate,
+                (int) $record->sessiondate,
                 (int) $durationseconds,
                 $count,
                 $intervaldays,
@@ -2044,7 +2086,8 @@ if ($action === 'add' || $action === 'series' || (($action === 'edit' || $action
                     'location' => $record->location,
                     'meetingurl' => $record->meetingurl,
                     'description' => $record->description,
-                ]
+                ],
+                $pending
             );
 
             if (!empty($data->reviewseries)) {
@@ -2061,9 +2104,10 @@ if ($action === 'add' || $action === 'series' || (($action === 'edit' || $action
 
             $transaction = $DB->start_delegated_transaction();
             foreach ($occurrences as $occurrence) {
-                $record->sessiondate = $occurrence['sessiondate'];
-                $record->timecreated = time();
                 $occurrencerecord = clone $record;
+                $occurrencerecord->name = $occurrence['name'];
+                $occurrencerecord->sessiondate = $occurrence['sessiondate'];
+                $occurrencerecord->timecreated = time();
                 $occurrencerecord->id = $DB->insert_record('attendancejourneys_sessions', $occurrencerecord);
                 attendancejourneys_update_calendar_event($attendancejourneys, $occurrencerecord);
                 \mod_attendancejourneys\event\session_created::create([
@@ -2079,6 +2123,16 @@ if ($action === 'add' || $action === 'series' || (($action === 'edit' || $action
                 'attendancejourneysid' => $attendancejourneys->id,
             ], '*', MUST_EXIST);
             attendancejourneys_require_session_management_access($cm, $context, $existing);
+            if ($pending && empty($existing->schedulepending)) {
+                redirect(
+                    new moodle_url('/mod/attendancejourneys/sessions.php', [
+                        'id' => $cm->id, 'action' => 'edit', 'sessionid' => $existing->id,
+                    ]),
+                    get_string('sessioncancellationstale', 'attendancejourneys'),
+                    null,
+                    \core\output\notification::NOTIFY_WARNING
+                );
+            }
             $record->id = $existing->id;
             $record->cancelled = (int) $existing->cancelled;
             $record->timemodified = max(time(), (int) $existing->timemodified + 1);
@@ -2144,7 +2198,7 @@ if ($action === 'add' || $action === 'series' || (($action === 'edit' || $action
     echo $OUTPUT->heading(($action === 'add' || $action === 'series')
         ? attendancejourneys_get_string($action === 'series' ? 'addsessionseries' : 'addsession', 'attendancejourneys')
         : ($action === 'duplicate' ? attendancejourneys_get_string('duplicatesession', 'attendancejourneys') :
-            attendancejourneys_get_string('editsession', 'attendancejourneys')));
+            attendancejourneys_get_string($plan ? 'plansession' : 'editsession', 'attendancejourneys')));
     echo html_writer::div(attendancejourneys_get_string('sessionformintro', 'attendancejourneys'), 'text-muted');
     echo html_writer::end_div();
     echo html_writer::start_div('attendancejourneys-form-card');
@@ -2197,7 +2251,7 @@ $upcomingcount = 0;
 $pastcount = 0;
 $totalminutes = 0;
 foreach ($allsessions as $statsession) {
-    if (!empty($statsession->cancelled)) {
+    if (!empty($statsession->cancelled) || !empty($statsession->schedulepending)) {
         continue;
     }
     $totalminutes += (int) $statsession->duration;
@@ -2382,7 +2436,12 @@ if (!$sessions) {
         $progress = attendancejourneys_session_progress($context, $session);
         $hasrecords = isset($recordedsessionids[$session->id]);
         $complete = $progress['total'] > 0 && $progress['recorded'] >= $progress['total'];
-        $actions = $OUTPUT->action_icon(
+        $pending = !empty($session->schedulepending);
+        $primaryaction = $pending ? html_writer::link(
+            new moodle_url($editurl, ['plan' => 1]),
+            attendancejourneys_get_string('plansession', 'attendancejourneys'),
+            ['class' => 'btn btn-sm btn-outline-primary']
+        ) : $OUTPUT->action_icon(
             $takeurl,
             new pix_icon(
                 'i/grades',
@@ -2391,21 +2450,11 @@ if (!$sessions) {
                     'attendancejourneys'
                 )
             )
-        ) .
-        ' ' .
-
-            $OUTPUT->action_icon(
-                $duplicateurl,
-                new pix_icon(
-                    't/copy',
-                    attendancejourneys_get_string(
-                        'duplicatesession',
-                        'attendancejourneys'
-                    )
-                )
-            ) .
-        ' ' .
-
+        );
+        $actions = $primaryaction . ' ' . $OUTPUT->action_icon(
+            $duplicateurl,
+            new pix_icon('t/copy', attendancejourneys_get_string('duplicatesession', 'attendancejourneys'))
+        ) . ' ' .
             $OUTPUT->action_icon($editurl, new pix_icon('t/edit', get_string('edit'))) . ' ' .
             ($hasrecords ? $OUTPUT->action_icon(
                 $clearurl,
@@ -2441,7 +2490,8 @@ if (!$sessions) {
                 ) : '';
         }
         $row = [
-            html_writer::tag('div', userdate($session->sessiondate, get_string('strftimedatetime', 'langconfig'))) .
+            $pending ? get_string('sessiondatepending', 'attendancejourneys') :
+                html_writer::tag('div', userdate($session->sessiondate, get_string('strftimedatetime', 'langconfig'))) .
                 html_writer::tag('small', attendancejourneys_get_string(
                     'endvalue',
                     'attendancejourneys',
@@ -2451,7 +2501,7 @@ if (!$sessions) {
                     )
                 ), ['class' => 'text-muted']),
             html_writer::tag('strong', format_string($session->name), ['class' => 'attendancejourneys-session-title']),
-            attendancejourneys_get_string('minutesvalue', 'attendancejourneys', $session->duration),
+            $pending ? '—' : attendancejourneys_get_string('minutesvalue', 'attendancejourneys', $session->duration),
         ];
         if (!$islight) {
             $row[] = attendancejourneys_session_delivery_details($session);
@@ -2468,6 +2518,9 @@ if (!$sessions) {
                 attendancejourneys_get_string($complete ? 'attendancecomplete' : 'attendancetodo', 'attendancejourneys'),
                 'd-block small text-muted mt-1'
             ), 'attendancejourneys-session-progress');
+        if ($pending) {
+            $row[count($row) - 1] = '—';
+        }
         if (!empty($session->cancelled)) {
             $row[count($row) - 1] = html_writer::span(
                 attendancejourneys_get_string('sessioncancelled', 'attendancejourneys'),

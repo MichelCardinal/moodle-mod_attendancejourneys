@@ -57,7 +57,7 @@ class backup_attendancejourneys_activity_structure_step extends backup_activity_
         ]);
         $session = new backup_nested_element('session', ['id'], [
             'journeyid', 'name', 'sessiondate', 'duration', 'groupid', 'roomid', 'description', 'modality', 'location',
-            'meetingurl', 'timecreated', 'timemodified', 'cancelled',
+            'meetingurl', 'timecreated', 'timemodified', 'cancelled', 'schedulepending',
         ]);
         $cancellationhistory = new backup_nested_element('cancellationhistory');
         $sessionchange = new backup_nested_element('change', ['id'], ['actorid', 'action', 'reason', 'timecreated']);

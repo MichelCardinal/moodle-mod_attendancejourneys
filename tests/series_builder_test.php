@@ -27,6 +27,25 @@ namespace mod_attendancejourneys;
  * @license https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class series_builder_test extends \advanced_testcase {
+    public function test_generates_numbered_sessions_without_dates(): void {
+        $occurrences = \mod_attendancejourneys\local\series_builder::generate(
+            'Atelier',
+            0,
+            0,
+            3,
+            0,
+            'same',
+            new \DateTimeZone('America/Toronto'),
+            ['modality' => 'inperson'],
+            true
+        );
+
+        $this->assertSame(['Atelier 1', 'Atelier 2', 'Atelier 3'], array_column($occurrences, 'name'));
+        $this->assertSame([0, 0, 0], array_column($occurrences, 'sessiondate'));
+        $this->assertSame([0, 0, 0], array_column($occurrences, 'enddate'));
+        $this->assertSame(['inperson', 'inperson', 'inperson'], array_column($occurrences, 'modality'));
+    }
+
     public function test_generates_numbered_occurrences_across_daylight_saving_time(): void {
         $timezone = new \DateTimeZone('America/Toronto');
         $first = new \DateTime('2026-10-25 09:00:00', $timezone);
@@ -146,6 +165,30 @@ final class series_builder_test extends \advanced_testcase {
         );
         $this->assertSame(-30 * MINSECS, $minutes[0]['sessiondate'] - $shifted[0]['sessiondate']);
         $this->assertSame(2 * HOURSECS, $minutes[0]['enddate'] - $minutes[0]['sessiondate']);
+    }
+
+    public function test_pending_review_rows_keep_details_and_do_not_affect_the_date_range(): void {
+        $occurrences = \mod_attendancejourneys\local\series_builder::review_occurrences([
+            'occurrencecount' => 2,
+            'included' => [1, 1],
+            'sessionname' => ['Atelier 1', 'Atelier 2'],
+            'schedulepending' => [1, 0],
+            'sessionstart' => [1000, 1000],
+            'sessionend' => [4600, 4600],
+            'sessionlocation' => ['Salle A', ''],
+            'sessionmeetingurl' => ['', 'https://example.com'],
+            'sessiondescription' => ['Apporter le cahier', ''],
+        ]);
+        $this->assertSame([0, 1000], array_column($occurrences, 'sessiondate'));
+        $this->assertSame([0, 4600], array_column($occurrences, 'enddate'));
+        $this->assertSame('Salle A', $occurrences[0]['location']);
+        $this->assertSame('Apporter le cahier', $occurrences[0]['description']);
+        $this->assertSame('https://example.com', $occurrences[1]['meetingurl']);
+        $this->assertSame([], \mod_attendancejourneys\local\series_builder::find_overlaps($occurrences));
+        $summary = \mod_attendancejourneys\local\series_builder::summarise($occurrences);
+        $this->assertSame(1, $summary['pending']);
+        $this->assertSame(1000, $summary['firststart']);
+        $this->assertSame(60, $summary['totalminutes']);
     }
 
     public function test_sorts_stably_and_summarises_only_included_occurrences(): void {

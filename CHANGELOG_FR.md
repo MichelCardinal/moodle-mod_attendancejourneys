@@ -1,5 +1,18 @@
 # Historique des versions
 
+## 1.3.1
+
+Build 2026120808. Aligner l’ordre des clés de langue anglaises sur les standards Moodle.
+
+## 1.3.0
+
+Build 2026120807. Compatible avec Moodle 4.5 à 5.3.
+
+- Permettre au complément facultatif de restriction d’accès d’évaluer la présence officiellement consignée à une séance donnée.
+- Préparer des séances nommées sans date et les sélectionner dans les restrictions d’accès. Moodle associe les restrictions aux séances du cours restauré.
+- Créer des séries numérotées sans date, ou réviser chaque séance pour saisir ses modalités et planifier certaines séances avant l’enregistrement.
+- Exiger la planification avant la prise de présence ou la clôture d’un résultat obligatoire. Le calendrier et les totaux d’assiduité excluent les séances sans date.
+
 ## 1.2.1
 
 Build 2026111202. Compatible avec Moodle 4.5 à 5.3.

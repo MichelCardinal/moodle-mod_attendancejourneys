@@ -64,6 +64,10 @@ if (!empty($session->cancelled)) {
     throw new moodle_exception('sessioncancelledrecordingunavailable', 'attendancejourneys');
 }
 
+if (!empty($session->schedulepending)) {
+    throw new moodle_exception('sessionunscheduledrecording', 'attendancejourneys');
+}
+
 $url = new moodle_url('/mod/attendancejourneys/take.php', ['id' => $cm->id, 'sessionid' => $session->id]);
 $returnurl = null;
 if ($targetparticipantid) {
