@@ -38,6 +38,22 @@ final class calendar_test extends \advanced_testcase {
         $this->assertFalse($DB->record_exists('event', $this->event_conditions($activity, $session)));
     }
 
+    public function test_pending_session_creates_calendar_event_only_after_planning(): void {
+        global $DB;
+        [$activity, $session] = $this->create_fixture(true);
+        $session->schedulepending = 1;
+        $session->sessiondate = 0;
+        $session->duration = 0;
+        attendancejourneys_update_calendar_event($activity, $session);
+        $this->assertFalse($DB->record_exists('event', $this->event_conditions($activity, $session)));
+
+        $session->schedulepending = 0;
+        $session->sessiondate = time() + DAYSECS;
+        $session->duration = 60;
+        attendancejourneys_update_calendar_event($activity, $session);
+        $this->assertTrue($DB->record_exists('event', $this->event_conditions($activity, $session)));
+    }
+
     public function test_enabled_calendar_updates_one_event_without_creating_duplicates(): void {
         global $DB;
         [$activity, $session] = $this->create_fixture(true);

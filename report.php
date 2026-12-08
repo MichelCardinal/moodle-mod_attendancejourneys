@@ -120,7 +120,10 @@ $participants = attendancejourneys_get_visible_participants(
     'u.id,u.firstname,u.lastname,u.firstnamephonetic,u.lastnamephonetic,u.middlename,u.alternatename',
     'u.lastname ASC, u.firstname ASC'
 );
-$sessions = $DB->get_records('attendancejourneys_sessions', ['attendancejourneysid' => $attendancejourneys->id], 'sessiondate ASC');
+$sessions = $DB->get_records('attendancejourneys_sessions', [
+    'attendancejourneysid' => $attendancejourneys->id,
+    'schedulepending' => 0,
+], 'sessiondate ASC');
 if ($groupfilter >= 0) {
     $groupmembers = groups_get_members($groupfilter, 'u.id');
     $participants = array_intersect_key($participants, $groupmembers);

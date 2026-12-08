@@ -3,6 +3,9 @@
 ## 1.3.0
 
 - Allow the optional Attendance Journeys session restriction to evaluate officially recorded attendance for a selected session.
+- Prepare named sessions without dates and select them in activity access restrictions. Moodle remaps the references when restoring the course.
+- Create numbered series without dates, or review each session to enter its delivery details and schedule individual sessions before saving.
+- Require scheduling before taking attendance or closing a required journey result. Undated sessions are excluded from the calendar and attendance totals.
 
 ## 1.2.1
 

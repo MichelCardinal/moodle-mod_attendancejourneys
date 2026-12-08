@@ -208,7 +208,7 @@ final class individual_obligation {
         foreach ([[$current, $before, $beforecalculation], [$proposed, $after, $aftercalculation]] as $state) {
             [$policy, $required, $calculation] = $state;
             $calculation->futuresessions = count(array_filter($required, static fn($session) =>
-                !calculator::session_is_due($session, $now)));
+                empty($session->schedulepending) && !calculator::session_is_due($session, $now)));
             $calculation->pendingequivalences = $pending;
             $calculation->waived = !empty($policy->waived);
             $calculation->threshold = \attendancejourneys_get_passinggrade($activity, $journeyid);

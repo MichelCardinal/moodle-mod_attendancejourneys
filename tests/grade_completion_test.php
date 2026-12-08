@@ -181,6 +181,31 @@ final class grade_completion_test extends \advanced_testcase {
     }
 
     /**
+     * A required placeholder must be scheduled before an official result can be frozen.
+     */
+    public function test_unscheduled_required_session_blocks_closure(): void {
+        global $DB;
+        [$activity, $participant, $teacher, $journeyid] = $this->create_fixture();
+        $templateid = $DB->insert_record('attendancejourneys_sessions', [
+            'attendancejourneysid' => $activity->id, 'journeyid' => $journeyid,
+            'name' => 'Future template session', 'location' => '', 'schedulepending' => 1,
+        ]);
+        $calculation = \mod_attendancejourneys\local\calculator::calculate($activity, $participant->id, $journeyid);
+        $this->assertSame(1, $calculation->recordedsessions);
+        $this->assertSame(1, $calculation->unscheduledsessions);
+        $this->assertSame(['closureunscheduledsessions', 1], attendancejourneys_closure_blocker($calculation));
+
+        $DB->update_record('attendancejourneys_sessions', (object) [
+            'id' => $templateid, 'sessiondate' => time() - DAYSECS, 'duration' => 60, 'schedulepending' => 0,
+        ]);
+        $DB->insert_record('attendancejourneys_records', [
+            'sessionid' => $templateid, 'userid' => $participant->id, 'status' => 'present', 'takenby' => $teacher->id,
+        ]);
+        $result = attendancejourneys_close_user_journey($activity, $participant->id, $teacher->id, $journeyid);
+        $this->assertEquals(100, $result->percentage);
+    }
+
+    /**
      * Required unrecorded sessions prevent final publication.
      */
     public function test_missing_session_prevents_closure_without_side_effects(): void {

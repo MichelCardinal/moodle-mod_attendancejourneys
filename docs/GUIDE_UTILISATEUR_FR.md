@@ -52,6 +52,13 @@ Dans Parcours, modifiez le parcours indépendant et activez son propre seuil de 
 
 ## 3. Sessions
 
+Dans un cours modèle, créez une session nommée et cochez **Date à déterminer**. Le complément de restriction par séance peut déjà utiliser cette session. Après la restauration du cours, utilisez **Planifier la séance** pour lui attribuer un horaire. La restriction conserve sa référence. Une session obligatoire doit être planifiée avant la clôture.
+
+Pour préparer plusieurs séances, créez une série avec un nom de base et cochez **Date à déterminer**.
+Choisissez **Créer immédiatement** pour créer la série numérotée. Choisissez **Réviser et personnaliser** pour
+modifier les détails de chaque séance avant la création. Dans l’aperçu, décochez **Date à déterminer** pour les
+séances dont vous connaissez déjà l’horaire. Vous pourrez planifier les autres plus tard.
+
 Dans le nouveau mode de notation, chaque session appartient à un parcours et suit son public de participants. Les activités historiques peuvent aussi utiliser des sessions indépendantes communes ou de groupe. La durée est calculée automatiquement à partir des dates et heures de début et de fin.
 
 Les modalités disponibles sont : en classe, en ligne, hybride ou non précisée. Un local et un lien de connexion peuvent être fournis lorsque nécessaire.

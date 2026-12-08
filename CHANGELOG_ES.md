@@ -3,6 +3,9 @@
 ## 1.3.0
 
 - Permitir que la restricción de acceso opcional evalúe la asistencia registrada oficialmente en una sesión concreta.
+- Preparar sesiones con nombre y sin fecha y seleccionarlas en las restricciones de acceso. Moodle reasigna las referencias al restaurar el curso.
+- Crear series numeradas sin fecha o revisar cada sesión para editar sus detalles y programarla antes de guardar.
+- Exigir la programación antes de registrar la asistencia o cerrar un resultado obligatorio. El calendario y los totales de asistencia excluyen las sesiones sin fecha.
 
 ## 1.2.1
 

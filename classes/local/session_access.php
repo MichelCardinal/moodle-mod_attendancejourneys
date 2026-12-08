@@ -56,6 +56,9 @@ final class session_access {
     public static function has_full_presence(\cm_info $cm, \stdClass $session, int $userid): bool {
         global $CFG, $DB;
 
+        if (!empty($session->schedulepending)) {
+            return false;
+        }
         require_once($CFG->dirroot . '/mod/attendancejourneys/locallib.php');
         $context = \context_module::instance($cm->id);
         if (!is_enrolled($context, $userid, 'mod/attendancejourneys:canbelisted', true)) {
@@ -104,7 +107,9 @@ final class session_access {
             ) {
                 continue;
             }
-            $parts = [$session->name, userdate($session->sessiondate, $dateformat)];
+            $date = empty($session->schedulepending) ? userdate($session->sessiondate, $dateformat) :
+                get_string('sessiondatepending', 'attendancejourneys');
+            $parts = [$session->name, $date];
             if ($journey) {
                 $parts[] = $journey->name;
             }

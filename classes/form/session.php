@@ -45,10 +45,18 @@ class session extends \moodleform {
         $mform->setType('name', PARAM_TEXT);
         $mform->addRule('name', null, 'required', null, 'client');
 
+        if (!empty($this->_customdata['allowpending'])) {
+            $mform->addElement('advcheckbox', 'schedulepending', get_string('sessiondatepending', 'attendancejourneys'));
+            $mform->addHelpButton('schedulepending', 'sessiondatepending', 'attendancejourneys');
+        }
         $mform->addElement('date_time_selector', 'sessiondate', attendancejourneys_get_string('sessiondate', 'attendancejourneys'));
         $mform->addHelpButton('sessiondate', 'sessiondate', 'attendancejourneys');
         $mform->addElement('date_time_selector', 'enddate', attendancejourneys_get_string('sessionenddate', 'attendancejourneys'));
         $mform->addHelpButton('enddate', 'sessionenddate', 'attendancejourneys');
+        if (!empty($this->_customdata['allowpending'])) {
+            $mform->hideIf('sessiondate', 'schedulepending', 'checked');
+            $mform->hideIf('enddate', 'schedulepending', 'checked');
+        }
 
         $cm = $this->_customdata['cm'];
         $islight = attendancejourneys_is_light_mode($this->_customdata['attendancejourneys']);
@@ -184,6 +192,12 @@ class session extends \moodleform {
             ]);
             $mform->setDefault('seriesnamemode', 'same');
             $mform->addHelpButton('seriesnamemode', 'seriesnamemode', 'attendancejourneys');
+            if (!empty($this->_customdata['allowpending'])) {
+                $mform->addElement('static', 'pendingseriesnaming', '', get_string('pendingseriesnaming', 'attendancejourneys'));
+                $mform->hideIf('pendingseriesnaming', 'schedulepending', 'notchecked');
+                $mform->hideIf('repeatinterval', 'schedulepending', 'checked');
+                $mform->hideIf('seriesnamemode', 'schedulepending', 'checked');
+            }
         }
 
         if (!empty($this->_customdata['series'])) {
@@ -223,7 +237,8 @@ class session extends \moodleform {
         ) {
             $errors['journeyid'] = get_string('required');
         }
-        if ((int) $data['enddate'] <= (int) $data['sessiondate']) {
+        $pending = !empty($this->_customdata['allowpending']) && !empty($data['schedulepending']);
+        if (!$pending && (!isset($data['sessiondate'], $data['enddate']) || (int) $data['enddate'] <= (int) $data['sessiondate'])) {
             $errors['enddate'] = attendancejourneys_get_string('enddateerror', 'attendancejourneys');
         }
         if (
@@ -233,16 +248,22 @@ class session extends \moodleform {
             $errors['repeatcount'] = attendancejourneys_get_string('repeatcounterror', 'attendancejourneys');
         }
         if (
-            !empty($this->_customdata['series']) &&
+            !empty($this->_customdata['series']) && !$pending &&
                 !in_array($data['seriesnamemode'] ?? '', ['same', 'numbered'], true)
         ) {
             $errors['seriesnamemode'] = attendancejourneys_get_string('invalidseriesnamemode', 'attendancejourneys');
         }
         if (
-            !empty($this->_customdata['series']) &&
+            !empty($this->_customdata['series']) && !$pending &&
                 !in_array((int) ($data['repeatinterval'] ?? 0), [1, 7, 14, 28], true)
         ) {
             $errors['repeatinterval'] = attendancejourneys_get_string('invalidrepeatinterval', 'attendancejourneys');
+        }
+        if (!empty($this->_customdata['series']) && ($pending || ($data['seriesnamemode'] ?? '') === 'numbered')) {
+            $maxlength = 254 - strlen((string) (int) ($data['repeatcount'] ?? 0));
+            if (\core_text::strlen(trim($data['name'] ?? '')) > $maxlength) {
+                $errors['name'] = get_string('err_maxlength', 'form', (object) ['format' => $maxlength]);
+            }
         }
         if (!in_array($data['modality'] ?? '', ['unspecified', 'inperson', 'online', 'hybrid'], true)) {
             $errors['modality'] = attendancejourneys_get_string('invalidmodality', 'attendancejourneys');

@@ -47,7 +47,7 @@ final class calculator {
      * @param \stdClass $record Attendance record.
      */
     public static function record_minutes(\stdClass $activity, \stdClass $session, \stdClass $record): array {
-        if (!empty($session->cancelled)) {
+        if (!empty($session->cancelled) || !empty($session->schedulepending)) {
             return [0, 0];
         }
         $journeygrading = !empty($activity->journeygrading);
@@ -77,7 +77,7 @@ final class calculator {
      * @param int|null $now Reference timestamp; null uses the current time.
      */
     public static function session_is_due(\stdClass $session, ?int $now = null): bool {
-        if (!empty($session->cancelled)) {
+        if (!empty($session->cancelled) || !empty($session->schedulepending)) {
             return false;
         }
         $now = $now ?? time();
@@ -124,6 +124,8 @@ final class calculator {
      */
     public static function aggregate(\stdClass $activity, array $sessions, array $records, int $userid = 0): \stdClass {
         $sessions = array_filter($sessions, static fn($session) => empty($session->cancelled));
+        $unscheduled = count(array_filter($sessions, static fn($session) => !empty($session->schedulepending)));
+        $sessions = array_filter($sessions, static fn($session) => empty($session->schedulepending));
         if ($userid > 0 && $sessions) {
             $records = self::apply_approved_equivalences($activity, $userid, $sessions, $records);
         }
@@ -151,6 +153,7 @@ final class calculator {
             'recordedsessions' => $recorded,
             'pendingapprovals' => $pendingapprovals,
             'applicablesessions' => count($sessions),
+            'unscheduledsessions' => $unscheduled,
             'percent' => $possible > 0 ? ($present / $possible) * 100 : null,
         ];
     }
@@ -206,7 +209,7 @@ final class calculator {
             $sourcerecord = $relatedrecords[$sourceid] ?? null;
             if (
                 !$target || !$source || !isset($requiredrelated[$targetid], $evidencesessions[$sourceid]) ||
-                    !empty($target->cancelled) || !empty($source->cancelled) ||
+                    !empty($target->cancelled) || !empty($source->cancelled) || !empty($target->schedulepending) ||
                     !$sourcerecord || !self::record_is_official($sourcerecord) ||
                     !in_array($sourcerecord->status, ['present', 'partial'], true) ||
                     (int) $source->duration <= 0 || !self::session_is_due($source) ||
@@ -298,7 +301,7 @@ final class calculator {
         }
         $result->futuresessions = count(array_filter(
             $sessions,
-            static fn($session) => !self::session_is_due($session, $now)
+            static fn($session) => empty($session->schedulepending) && !self::session_is_due($session, $now)
         ));
         $result->pendingequivalences = $DB->count_records('attendancejourneys_equivalences', $pendingconditions);
         $result->waived = !empty($activity->journeygrading) && $journeyid > 0 &&

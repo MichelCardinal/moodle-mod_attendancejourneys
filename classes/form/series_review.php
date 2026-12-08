@@ -121,6 +121,11 @@ class series_review extends \moodleform {
             ['size' => 45]
         );
         $repeatarray[] = $mform->createElement(
+            'advcheckbox',
+            'schedulepending',
+            get_string('sessiondatepending', 'attendancejourneys')
+        );
+        $repeatarray[] = $mform->createElement(
             'date_time_selector',
             'sessionstart',
             attendancejourneys_get_string('sessiondate', 'attendancejourneys')
@@ -140,6 +145,19 @@ class series_review extends \moodleform {
                 'online' => attendancejourneys_get_string('modalityonline', 'attendancejourneys'),
                 'hybrid' => attendancejourneys_get_string('modalityhybrid', 'attendancejourneys'),
             ]
+        );
+        $roomoptions = [0 => attendancejourneys_get_string('roomcustomlocation', 'attendancejourneys')];
+        foreach ($this->_customdata['rooms'] ?? [] as $room) {
+            $roomoptions[$room->id] = format_string($room->name);
+            if (!empty($room->code)) {
+                $roomoptions[$room->id] .= ' — ' . s($room->code);
+            }
+        }
+        $repeatarray[] = $mform->createElement(
+            'select',
+            'sessionroomid',
+            attendancejourneys_get_string('sessionroom', 'attendancejourneys'),
+            $roomoptions
         );
         $repeatarray[] = $mform->createElement(
             'text',
@@ -164,8 +182,12 @@ class series_review extends \moodleform {
             'included' => ['default' => 1, 'type' => PARAM_BOOL],
             'selected' => ['default' => 0, 'type' => PARAM_BOOL],
             'sessionname' => ['type' => PARAM_TEXT],
+            'schedulepending' => ['default' => (int) !empty($this->_customdata['schedulepending']), 'type' => PARAM_BOOL],
+            'sessionstart' => ['hideif' => ['schedulepending', 'checked']],
+            'sessionend' => ['hideif' => ['schedulepending', 'checked']],
             'sessionmodality' => ['type' => PARAM_ALPHA],
-            'sessionlocation' => ['type' => PARAM_TEXT],
+            'sessionroomid' => ['type' => PARAM_INT],
+            'sessionlocation' => ['type' => PARAM_TEXT, 'hideif' => ['sessionroomid', 'neq', 0]],
             'sessionmeetingurl' => ['type' => PARAM_URL],
             'sessiondescription' => ['type' => PARAM_TEXT],
         ];
@@ -204,16 +226,33 @@ class series_review extends \moodleform {
             $errors['reviewhelp'] = attendancejourneys_get_string('repeatcounterror', 'attendancejourneys');
         }
         $included = 0;
-        for ($index = 0; $index < $count; $index++) {
-            if (empty($data['included'][$index])) {
+        $pendingnames = [];
+        $occurrences = \mod_attendancejourneys\local\series_builder::review_occurrences($data);
+        foreach ($occurrences as $index => $occurrence) {
+            if (!$occurrence['included']) {
                 continue;
             }
             $included++;
-            if (trim($data['sessionname'][$index] ?? '') === '') {
+            $name = $occurrence['name'];
+            if ($name === '') {
                 $errors['sessionname[' . $index . ']'] = get_string('required');
+            } else if (\core_text::strlen($name) > 255) {
+                $errors['sessionname[' . $index . ']'] = get_string('err_maxlength', 'form', (object) ['format' => 255]);
             }
-            if ((int) ($data['sessionend'][$index] ?? 0) <= (int) ($data['sessionstart'][$index] ?? 0)) {
+            if ($occurrence['schedulepending']) {
+                $key = \core_text::strtolower($name);
+                if ($name !== '' && isset($pendingnames[$key])) {
+                    $errors['sessionname[' . $index . ']'] = get_string('seriesduplicatenamepending', 'attendancejourneys');
+                }
+                $pendingnames[$key] = true;
+            } else if (
+                !isset($data['sessionstart'][$index], $data['sessionend'][$index]) ||
+                    $occurrence['enddate'] <= $occurrence['sessiondate']
+            ) {
                 $errors['sessionend[' . $index . ']'] = attendancejourneys_get_string('enddateerror', 'attendancejourneys');
+            }
+            if ($occurrence['roomid'] && !isset($this->_customdata['rooms'][$occurrence['roomid']])) {
+                $errors['sessionroomid[' . $index . ']'] = attendancejourneys_get_string('invalidroom', 'attendancejourneys');
             }
             if (
                 !in_array(
@@ -276,18 +315,18 @@ class series_review extends \moodleform {
             if (!array_filter($data['selected'] ?? [])) {
                 $errors['bulkoperation'] = attendancejourneys_get_string('seriesbulkselectrequired', 'attendancejourneys');
             }
+            if (in_array($operation, ['duration', 'shiftdays', 'shiftminutes'], true)) {
+                foreach ($occurrences as $occurrence) {
+                    if ($occurrence['selected'] && $occurrence['schedulepending']) {
+                        $errors['bulkoperation'] = get_string('bulkunscheduledsessions', 'attendancejourneys');
+                        break;
+                    }
+                }
+            }
         }
         $selectionaction = !empty($data['selectallbulk']) || !empty($data['clearbulkselection']) ||
             !empty($data['sortbydate']);
         if (!$selectionaction && empty($data['applybulk']) && empty($data['allowoverlap'])) {
-            $occurrences = [];
-            for ($index = 0; $index < $count; $index++) {
-                $occurrences[] = [
-                    'included' => empty($data['included'][$index]) ? 0 : 1,
-                    'sessiondate' => (int) ($data['sessionstart'][$index] ?? 0),
-                    'enddate' => (int) ($data['sessionend'][$index] ?? 0),
-                ];
-            }
             $overlaps = \mod_attendancejourneys\local\series_builder::find_overlaps(
                 $occurrences,
                 $this->_customdata['existing'] ?? []

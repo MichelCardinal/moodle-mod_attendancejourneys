@@ -50,6 +50,12 @@ Open Journeys, edit the independent journey and enable its own passing threshold
 
 ## 3. Sessions
 
+In a course template, create a named session and select **Date to be determined**. The session restriction companion can already use it. After restoring the course, select **Schedule session** to set its dates. The restriction keeps its reference. Required sessions must be scheduled before closure.
+
+To prepare several sessions, create a series with a base name and select **Date to be determined**.
+Choose **Create now** to create the numbered series, or choose **Review and customise** to edit each session
+before saving. In the review, clear **Date to be determined** for the sessions you can already schedule.
+
 In new grading mode, every session belongs to a journey and follows its participant audience. Historical activities may also use independent whole-course or group sessions. Duration is calculated automatically from the start and end dates and times.
 
 Delivery modes are in person, online, hybrid or unspecified. A room and an online meeting link may be provided when needed.
