@@ -2,6 +2,8 @@
 
 ## 1.3.0
 
+Build 2026120807. Compatible avec Moodle 4.5 à 5.3.
+
 - Permettre au complément facultatif de restriction d’accès d’évaluer la présence officiellement consignée à une séance donnée.
 - Préparer des séances nommées sans date et les sélectionner dans les restrictions d’accès. Moodle associe les restrictions aux séances du cours restauré.
 - Créer des séries numérotées sans date, ou réviser chaque séance pour saisir ses modalités et planifier certaines séances avant l’enregistrement.

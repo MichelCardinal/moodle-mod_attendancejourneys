@@ -1617,5 +1617,10 @@ function xmldb_attendancejourneys_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026120806, 'attendancejourneys');
     }
 
+    if ($oldversion < 2026120807) {
+        // Record the stable release build.
+        upgrade_mod_savepoint(true, 2026120807, 'attendancejourneys');
+    }
+
     return true;
 }

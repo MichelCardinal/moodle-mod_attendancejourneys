@@ -2,6 +2,8 @@
 
 ## 1.3.0
 
+Compilación 2026120807. Compatible con Moodle 4.5 a 5.3.
+
 - Permitir que la restricción de acceso opcional evalúe la asistencia registrada oficialmente en una sesión concreta.
 - Preparar sesiones con nombre y sin fecha y seleccionarlas en las restricciones de acceso. Moodle reasigna las referencias al restaurar el curso.
 - Crear series numeradas sin fecha o revisar cada sesión para editar sus detalles y programarla antes de guardar.

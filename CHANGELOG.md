@@ -2,6 +2,8 @@
 
 ## 1.3.0
 
+Build 2026120807. Supports Moodle 4.5–5.3.
+
 - Allow the optional Attendance Journeys session restriction to evaluate officially recorded attendance for a selected session.
 - Prepare named sessions without dates and select them in activity access restrictions. Moodle remaps the references when restoring the course.
 - Create numbered series without dates, or review each session to enter its delivery details and schedule individual sessions before saving.
