@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 1.3.1
+
+Build 2026120808. Aligner l’ordre des clés de langue anglaises sur les standards Moodle.
+
 ## 1.3.0
 
 Build 2026120807. Compatible avec Moodle 4.5 à 5.3.

@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## 1.3.1
+
+Compilación 2026120808. Ordenar las claves del idioma inglés según los estándares de Moodle.
+
 ## 1.3.0
 
 Compilación 2026120807. Compatible con Moodle 4.5 a 5.3.

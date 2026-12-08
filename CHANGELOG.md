@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+
+Build 2026120808. Align the order of English language keys with Moodle coding standards.
+
 ## 1.3.0
 
 Build 2026120807. Supports Moodle 4.5–5.3.

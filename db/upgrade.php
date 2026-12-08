@@ -1622,5 +1622,10 @@ function xmldb_attendancejourneys_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026120807, 'attendancejourneys');
     }
 
+    if ($oldversion < 2026120808) {
+        // Record the language-string ordering correction.
+        upgrade_mod_savepoint(true, 2026120808, 'attendancejourneys');
+    }
+
     return true;
 }
