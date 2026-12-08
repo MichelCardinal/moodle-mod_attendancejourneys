@@ -1593,5 +1593,10 @@ function xmldb_attendancejourneys_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026111202, 'attendancejourneys');
     }
 
+    if ($oldversion < 2026120803) {
+        // The session availability integration reads the existing attendance records.
+        upgrade_mod_savepoint(true, 2026120803, 'attendancejourneys');
+    }
+
     return true;
 }
